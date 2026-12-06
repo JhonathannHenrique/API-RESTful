@@ -3,7 +3,10 @@ const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 
 const saltRounds = 10;
-const JWT_SECRET_KEY = 'batata';
+const JWT_SECRET_KEY = process.env.JWT_SECRET;
+if (!JWT_SECRET_KEY) {
+    throw new Error('Defina JWT_SECRET no arquivo .env (veja o .env.example).');
+}
 
 class UserController {
     async criarUsuario(nome, email, senha) {
