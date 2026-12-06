@@ -1,143 +1,160 @@
-# Introdução
+# API RESTful de pedidos
 
-Este projeto foi desenvolvido como parte do trabalho final da disciplina de Desenvolvimento Backend, com o objetivo de construir uma API RESTful robusta, modular e segura, utilizando a stack Node.js com JavaScript, integrada a um banco de dados relacional MySQL, com mapeamento de dados feito por meio do TypeORM.
+API em Node.js e Express para gerenciar usuários, categorias, produtos e pedidos, com MySQL via Sequelize e autenticação por JWT.
 
-A API oferece um sistema completo com múltiplas funcionalidades, que vai além da simples autenticação de usuários. Entre os principais recursos, destacam-se: autenticação com JWT, criptografia de senhas com bcrypt, cadastro e gerenciamento de entidades, relacionamentos entre tabelas, além de uma documentação interativa com Swagger.
+## Sobre
 
-O sistema foi projetado para refletir a estrutura de um backend de aplicação real, com foco em organização de código, segurança, modularidade e facilidade de escalabilidade.
+Projeto desenvolvido como trabalho final da disciplina de Desenvolvimento Backend. A ideia é reproduzir a base de um backend de loja: cadastro de usuários com senha criptografada, login que devolve um token JWT e CRUD de categorias, produtos, pedidos e itens de pedido.
 
-# Tecnologias Utilizadas
+O código segue uma separação em camadas:
 
-Tecnologia | Descrição | Necessidade
---- | --- | ---
-Node.js | Ambiente de execução de JavaScript no servidor | Obrigatório
-Express.js | Framework web para APIs RESTful | Obrigatório
-MySQL | Banco de dados relacional | Obrigatório
-TypeORM | ORM para abstração e manipulação de dados | Obrigatório
-bcryptjs | Criptografia de senhas | Obrigatório
-JWT | Autenticação com tokens seguros | Obrigatório
-dotenv | Gerenciamento de variáveis de ambiente | Opcional
-Swagger | Documentação interativa da API | Obrigatório
-Nodemon | Reinicialização automática em desenvolvimento | Opcional
+- **routes**: define os caminhos HTTP de cada recurso;
+- **API**: lê a requisição, chama o controller e devolve o status HTTP;
+- **controllers**: valida os dados obrigatórios e conversa com o banco;
+- **models**: define as tabelas no Sequelize.
 
-# Estrutura do Projeto
+As tabelas são criadas automaticamente na subida do servidor com `sequelize.sync()`.
 
-O projeto foi estruturado com base em boas práticas e separação de responsabilidades:
+## Funcionalidades
+
+- Cadastro de usuário com hash de senha (`bcrypt`, 10 salt rounds).
+- Login que confere a senha com `bcrypt.compare` e devolve um token JWT.
+- Middleware que exige o cabeçalho `Authorization: Bearer <token>` em todas as rotas, exceto `/`, `POST /login` e `POST /users`.
+- CRUD de categorias, produtos, pedidos e itens de pedido.
+- Validação de campos obrigatórios com mensagens de erro em português.
+- Pipeline de segurança no GitHub Actions com o [Horusec](https://github.com/ZupIT/horusec), executado a cada push.
+
+## Endpoints
+
+Todas as rotas aceitam e devolvem JSON. Erros de validação ou de token voltam com status `400` e o corpo `{ "error": "mensagem" }`.
+
+### Públicas
+
+| Método | Rota | O que faz | Corpo |
+| --- | --- | --- | --- |
+| GET | `/` | Verifica se a aplicação está no ar | — |
+| POST | `/users` | Cadastra um usuário (senha salva com hash) | `nome`, `email`, `senha` |
+| POST | `/login` | Autentica e devolve `{ token }` | `email`, `senha` |
+
+### Protegidas (exigem `Authorization: Bearer <token>`)
+
+| Método | Rota | O que faz | Corpo |
+| --- | --- | --- | --- |
+| GET | `/users` | Lista os usuários | — |
+| PUT | `/users/:id` | Atualiza um usuário (gera novo hash da senha) | `nome`, `email`, `senha` |
+| DELETE | `/users/:id` | Remove um usuário | — |
+| POST | `/categorys` | Cria uma categoria | `name` |
+| GET | `/categorys` | Lista as categorias | — |
+| PUT | `/categorys/:id` | Atualiza uma categoria | `name` |
+| DELETE | `/categorys/:id` | Remove uma categoria | — |
+| POST | `/products` | Cria um produto | `name`, `price`, `idCategory` |
+| GET | `/products` | Lista os produtos | — |
+| PUT | `/products/:id` | Atualiza um produto | `name`, `price`, `idCategory` |
+| DELETE | `/products/:id` | Remove um produto | — |
+| POST | `/orders` | Cria um pedido para um usuário | `idUser` |
+| GET | `/orders` | Lista os pedidos | — |
+| PUT | `/orders/:id` | Troca o usuário de um pedido | `idUser` |
+| DELETE | `/orders/:id` | Remove um pedido | — |
+| POST | `/orderItem` | Adiciona um produto a um pedido | `idOrder`, `idProduct` |
+| GET | `/orders/:id/items` | Lista os itens de pedido (hoje devolve todos, sem filtrar pelo `id`) | — |
+| PUT | `/orderItem/:id` | Altera um item de pedido | `idOrder`, `idProduct` |
+| DELETE | `/orderItem/:id` | Remove um item de pedido | — |
+
+Status de sucesso: `201` na criação, `200` em listagem e atualização, `204` na exclusão.
+
+### Exemplo de uso
+
+```bash
+# 1. Cadastrar
+curl -X POST http://localhost:3000/users \
+  -H "Content-Type: application/json" \
+  -d '{"nome":"Maria","email":"maria@exemplo.com","senha":"minha-senha"}'
+
+# 2. Fazer login e copiar o token
+curl -X POST http://localhost:3000/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"maria@exemplo.com","senha":"minha-senha"}'
+
+# 3. Usar o token nas rotas protegidas
+curl http://localhost:3000/products -H "Authorization: Bearer <token>"
+```
+
+## Modelo de dados
+
+| Tabela | Campos |
+| --- | --- |
+| `users` | `id`, `nome`, `email`, `senha` |
+| `categorys` | `id`, `name` |
+| `products` | `id`, `name`, `price`, `idCategory` |
+| `orders` | `id`, `idUser`, `idOrdemItem` |
+| `order_items` | `id`, `idOrder` (FK para `orders`), `idProduct` (FK para `products`) |
+
+`order_items` é a tabela intermediária que liga pedidos e produtos (N:N), declarada com `belongsTo` para `Order` e `Product`. O Sequelize também adiciona `createdAt` e `updatedAt` em todas as tabelas.
+
+## Tecnologias
+
+| Tecnologia | Uso no projeto |
+| --- | --- |
+| Node.js | Ambiente de execução |
+| Express 5 | Servidor HTTP e rotas |
+| Sequelize 6 | ORM e criação das tabelas |
+| MySQL (`mysql2`) | Banco de dados |
+| bcrypt | Hash de senhas |
+| jsonwebtoken | Geração e validação do token JWT |
+| GitHub Actions + Horusec | Análise de segurança a cada push |
+
+## Como rodar
+
+Pré-requisitos: Node.js e um servidor MySQL local (por exemplo, o do XAMPP).
+
+1. Crie no MySQL o banco usado pela aplicação (o nome, o usuário e a senha ficam em `src/config/database.js`; ajuste se o seu ambiente for diferente):
+
+   ```sql
+   CREATE DATABASE bd_restfull;
+   ```
+
+2. Instale as dependências e suba o servidor. O `package.json` com as dependências da API fica dentro de `src/`:
+
+   ```bash
+   cd src
+   npm install
+   node server.js
+   ```
+
+3. A API sobe em `http://localhost:3000` e cria as tabelas na primeira execução.
+
+Hoje a aplicação não lê variáveis de ambiente: a conexão com o banco e a chave do JWT estão no código (veja "Próximos passos").
+
+## Estrutura de pastas
 
 ```
-/src
- ├── config/               # Configurações do projeto (DB, .env, etc.)
- ├── controllers/          # Lógica de controle de cada rota
- ├── models/               # Entidades do TypeORM (tabelas do banco)
- ├── middlewares/          # Autenticação, erros, logs
- ├── routes/               # Rotas da API agrupadas por módulo
- ├── services/             # Lógica de negócio (se necessário)
- ├── docs/                 # Documentação Swagger
- ├── utils/                # Funções auxiliares (se necessário)
- ├── app.js                # Inicialização do Express (se necessário)
- └── server.js             # Inicialização do servidor
+.
+├── .github/workflows/main.yml   # Análise de segurança com Horusec
+├── package.json                 # Manifesto da raiz (só cors)
+└── src/
+    ├── API/                     # Camada HTTP: lê a requisição e devolve a resposta
+    ├── config/database.js       # Conexão Sequelize + MySQL
+    ├── controllers/             # Validação e regras de cada recurso
+    ├── docs/swagger.yml         # Rascunho de especificação OpenAPI (usuários, produtos, categorias)
+    ├── models/                  # Tabelas do Sequelize
+    ├── routes/                  # Rotas agrupadas por recurso
+    ├── package.json             # Dependências da API
+    └── server.js                # Ponto de entrada
 ```
 
-# Funcionalidades Implementadas
+## Próximos passos
 
-O sistema oferece suporte a diversas funcionalidades, organizadas em módulos.
+Melhorias que ainda não estão no código:
 
-## Autenticação e Usuários
+- Ler a chave do JWT e os dados do banco de variáveis de ambiente, com um `.env.example`.
+- Fazer `GET /orders/:id/items` filtrar os itens pelo pedido.
+- Aguardar (`await`) o `save()` e o `destroy()` nos controllers antes de responder.
+- Servir a documentação Swagger (`swagger-ui-express`) e completar a especificação de pedidos.
+- Remover dependências instaladas que não são usadas (`mongoose`, `pg`, `pg-hstore`, `dotenv`, `cors`) e adicionar testes automatizados.
 
-* Cadastro de usuário com hash de senha
-* Login com geração de JWT
-* Middleware de verificação de token
-* Atualização de perfil
-* Exclusão de conta
-* Consulta de perfil autenticado
+## Autor
 
-## Gestão de Produtos
+**Jhonathan Henrique**
 
-* Cadastro de produtos com nome, descrição, preço e quantidade de estoque
-* Listagem geral e individual de produtos
-* Atualização e exclusão de produtos
-* Relacionamento com categorias (1:N)
-
-## Categorias de Produto
-
-* Criação de categorias
-* Listagem de todas as categorias
-* Associação de produtos a uma categoria
-* Atualização e exclusão de categorias (com checagem de produtos associados)
-
-## Pedidos
-
-* Criação de pedidos por usuários autenticados
-* Cada pedido pode conter múltiplos produtos
-* Relacionamento N:N com tabela intermediária
-* Consulta de pedidos por usuário e por ID
-* Cancelamento de pedidos
-
-# Relacionamentos no Banco
-
-* Usuário 1:N Pedidos
-* Produto N:1 Categoria
-* Pedido N:N Produtos
-
-## Usuário (/user)
-
-* id: number
-* name: string
-* email: string
-* password: string
-
-## Categoria (/category)
-
-* id: number
-* name: string
-
-## Produto (/product)
-
-* id: number
-* name: string
-* price: number
-* categoryId: number
-
-## Pedido (/order)
-
-* id: number
-* userId: number
-* products: Product[]
-
-# Autenticação com JWT e Hash de Senhas
-
-* No registro, a senha é criptografada usando `bcryptjs`.
-* No login, a senha é comparada via `bcrypt.compare`.
-* Um token JWT é assinado e enviado ao cliente.
-* O token é validado em middleware antes de acessar rotas protegidas.
-
-# Documentação da API com Swagger
-
-A documentação pode ser criada com `swagger-jsdoc` e `swagger-ui-express` ou, ainda, de forma manual.
-
-#  Segurança e Boas Práticas
-
-* Todas as senhas são criptografadas.
-* A autenticação é stateless, com tokens armazenados apenas no cliente.
-* As variáveis sensíveis estão no .env (como chaves JWT e dados do banco) (OPCIONAL).
-* O acesso a dados sensíveis está protegido por middlewares.
-* Estruture corretamente as rotas (`/api/`) e também os retornos e status.
-
-# Testes e Validação
-
-Será utilizado o Swagger e Postman para testes. Serão realizados testes básicos de CRUD e também casos de erro.
-
-Será desenvolvido um tester automático para validar as rotas.
-
-# Instalações necessárias:
-
-npm install express
-npm install sequelize
-npm install pg
-npm install pg-hstore
-npm install bcrypt
-npm install jsonwebtoken
-npm install dotenv
-npm install cors
-npm install mysql2
-npm install mongoose
+- Site: [jhonathanhenrique.com.br](https://jhonathanhenrique.com.br)
+- LinkedIn: [linkedin.com/in/jhonathannhenrique](https://www.linkedin.com/in/jhonathannhenrique/)
