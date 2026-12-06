@@ -123,7 +123,7 @@ Pré-requisitos: Node.js e um servidor MySQL local (por exemplo, o do XAMPP).
 
 3. A API sobe em `http://localhost:3000` e cria as tabelas na primeira execução.
 
-Hoje a aplicação não lê variáveis de ambiente: a conexão com o banco e a chave do JWT estão no código (veja "Próximos passos").
+A chave do JWT vem da variável `JWT_SECRET`: copie `src/.env.example` para `src/.env` e preencha antes de subir a API. A conexão com o banco ainda está em `src/config/database.js` (veja "Próximos passos").
 
 ## Estrutura de pastas
 
@@ -146,7 +146,7 @@ Hoje a aplicação não lê variáveis de ambiente: a conexão com o banco e a c
 
 Melhorias que ainda não estão no código:
 
-- Ler a chave do JWT e os dados do banco de variáveis de ambiente, com um `.env.example`.
+- Ler também os dados do banco de variáveis de ambiente.
 - Fazer `GET /orders/:id/items` filtrar os itens pelo pedido.
 - Aguardar (`await`) o `save()` e o `destroy()` nos controllers antes de responder.
 - Servir a documentação Swagger (`swagger-ui-express`) e completar a especificação de pedidos.
